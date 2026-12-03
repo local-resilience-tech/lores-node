@@ -3,7 +3,6 @@ use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use p2panda::Node;
 use p2panda::NodeId;
 use p2panda::network::NetworkError;
 use p2panda::node::SpawnError;
@@ -12,15 +11,16 @@ use p2panda::streams::{
     EphemeralPublishError, EphemeralStreamPublisher, EphemeralStreamSubscription, PublishError, StreamEvent, StreamFrom, StreamPublisher,
     StreamSubscription,
 };
+use p2panda::{Credentials, Node};
 use p2panda_core::{Hash, SeqNum, SigningKey, Topic, VerifyingKey};
 use p2panda_encryption::Rng;
 use p2panda_encryption::crypto::x25519::SecretKey;
 use p2panda_net::iroh_endpoint::RelayUrl;
-use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use thiserror::Error;
-use tokio::sync::{RwLock, mpsc};
+use tokio::sync::{Mutex, RwLock, mpsc};
+use tokio::task::JoinHandle;
 use tokio::time::interval;
 use tokio_stream::StreamExt;
 
@@ -32,26 +32,9 @@ use crate::topic_status::TopicStatus;
 static DEFAULT_IROH_RELAY_URL: LazyLock<RelayUrl> =
     LazyLock::new(|| "https://euc1-1.relay.n0.iroh-canary.iroh.link".parse().expect("valid relay URL"));
 
-/// Internal mirror of `p2panda::credentials::Inner` so we can build a
-/// `p2panda::Credentials` from an existing signing key and identity secret.
-#[derive(Serialize, Deserialize)]
-struct CredentialsInner {
-    signing_key: SigningKey,
-    identity_secret_key: SecretKey,
-}
-
 pub fn credentials_from_seed(signing_key: SigningKey, identity_secret_seed: [u8; 32]) -> p2panda::Credentials {
     let identity_secret_key = SecretKey::from_rng(&Rng::from_seed(identity_secret_seed)).expect("derive identity secret from seed");
-    credentials_from_keys(signing_key, identity_secret_key)
-}
-
-fn credentials_from_keys(signing_key: SigningKey, identity_secret_key: SecretKey) -> p2panda::Credentials {
-    let inner = CredentialsInner {
-        signing_key,
-        identity_secret_key,
-    };
-    let value = serde_json::to_value(&inner).expect("serialize credentials inner");
-    serde_json::from_value(value).expect("deserialize p2panda credentials")
+    Credentials::from_parts(signing_key, identity_secret_key)
 }
 
 #[derive(Clone)]
@@ -124,12 +107,20 @@ pub struct RequiredNodeParams {
 struct Publisher {
     topic: Topic,
     stream_publisher: Option<StreamPublisher<Vec<u8>>>,
+    /// Task forwarding the stream's events; aborted when the stream is torn
+    /// down so the subscription drops and the topic is unregistered.
+    stream_task: Option<JoinHandle<()>>,
+    /// Channel the stream's live operations are forwarded to.
+    live_tx: Option<mpsc::Sender<IncomingOperation>>,
     ephemeral_publisher: Option<EphemeralStreamPublisher<Vec<u8>>>,
 }
 
 pub struct PandaNode {
     network: RwLock<Node>,
     publishers: RwLock<Vec<Publisher>>,
+    /// Serializes replays: each one closes and re-opens the topic's stream, so
+    /// concurrent replay requests must queue up.
+    replay_lock: Mutex<()>,
     regions: RwLock<HashSet<RegionId>>,
     node_status: Arc<RwLock<NodeStatus>>,
     pool: SqlitePool,
@@ -165,6 +156,7 @@ impl PandaNode {
         Ok(Self {
             network: RwLock::new(node),
             publishers: RwLock::new(Vec::new()),
+            replay_lock: Mutex::new(()),
             regions: RwLock::new(HashSet::new()),
             node_status: Arc::new(RwLock::new(NodeStatus::new())),
             pool,
@@ -208,40 +200,90 @@ impl PandaNode {
         Ok(())
     }
 
-    /// Replays `region_topic` under its own named cursor, independent of the
-    /// node's primary frontier subscription and of any other cursor name on
-    /// the same topic. Replays every persisted operation from the beginning
-    /// of the log, then emits `ReplayEnded` and stops.
+    /// Replays every persisted operation for `region_topic` from the
+    /// beginning, emitting p2panda's replay lifecycle events (`ReplayStarted`,
+    /// operations, `ReplayEnded`) on `events_tx`.
     ///
-    /// Reusing the same `cursor_name` for more than one concurrent call is not
-    /// recommended.
-    pub async fn replay_region_topic_as<T: RegionTopic>(
+    /// p2panda allows only one active stream per topic, so when the topic has
+    /// a live subscription its stream is closed and re-opened with
+    /// `StreamFrom::Start`. After `ReplayEnded` the same stream continues as
+    /// the topic's live subscription and `events_tx` is dropped, closing the
+    /// replay channel.
+    ///
+    /// Replayed operations are also forwarded to the topic's live channel
+    /// while the replay runs, so nothing processed while the stream was being
+    /// restarted can be lost for live subscribers. Consumers are expected to
+    /// apply operations idempotently.
+    ///
+    /// When the topic has no live subscription the replay is fire-and-forget:
+    /// the stream ends after `ReplayEnded` and the topic is unregistered
+    /// again.
+    ///
+    /// Replays are serialized node-wide: concurrent calls queue up and each
+    /// one re-reads history from the start.
+    pub async fn replay_region_topic<T: RegionTopic>(
         &self,
         region_topic: &T,
-        cursor_name: impl Into<String>,
         events_tx: mpsc::Sender<SubscriptionEvent>,
     ) -> Result<(), SubscriptionError> {
         let topic_id = region_topic.p2panda_topic();
+        let _replay_guard = self.replay_lock.lock().await;
+
+        // Take the topic's current stream (if any) down gracefully: closing
+        // the publisher tears down the sync session cleanly and aborting the
+        // forwarding task drops the subscription, which unregisters the topic
+        // and makes it available for a new stream.
+        let current = {
+            let mut publishers = self.publishers.write().await;
+            publishers
+                .iter_mut()
+                .find(|p| p.topic == topic_id)
+                .map(|p| (p.stream_publisher.take(), p.stream_task.take(), p.live_tx.clone()))
+        };
+
+        let live_tx = match current {
+            Some((old_publisher, old_task, live_tx)) => {
+                if let Some(publisher) = old_publisher {
+                    publisher.close().await.map_err(|_| SubscriptionError::ServerError)?;
+                }
+                if let Some(task) = old_task {
+                    task.abort();
+                    let _ = task.await;
+                }
+                live_tx
+            }
+            None => None,
+        };
 
         let network = self.network.read().await;
-        let (stream_publisher, subscription) = network
-            .stream_from::<Vec<u8>>(topic_id, StreamFrom::Start, Some(cursor_name.into()))
-            .await?;
+        let (stream_publisher, subscription) = network.stream_from::<Vec<u8>>(topic_id, StreamFrom::Start, None).await?;
         drop(network);
 
-        // p2panda's `SyncHandle::drop` tears down the *whole topic's* sync
-        // session, not just this handle's — dropping this publisher would
-        // silently kill the primary subscription and any other named-cursor
-        // subscriptions sharing the topic. Keep it alive indefinitely instead
-        // of dropping it, even though this subscription never publishes
-        // through it itself.
-        self.publishers.write().await.push(Publisher {
-            topic: topic_id,
-            stream_publisher: Some(stream_publisher),
-            ephemeral_publisher: None,
-        });
+        let existing_status = self.node_status.read().await.get_topic(&topic_id);
+        let topic_status = match existing_status {
+            Some(status) => Some(status),
+            None => Some(self.node_status.write().await.register_topic(topic_id)),
+        };
 
-        Self::spawn_stream_task(subscription, events_tx, None, true, Some);
+        match live_tx {
+            // The topic keeps its live subscription: the new publisher and
+            // task take over the existing entry, and the replay task resumes
+            // forwarding live operations once the replay ends.
+            Some(live_tx) => {
+                let task = Self::spawn_replay_then_live_task(subscription, events_tx, Some(live_tx), topic_status, None);
+
+                let mut publishers = self.publishers.write().await;
+                if let Some(p) = publishers.iter_mut().find(|p| p.topic == topic_id) {
+                    p.stream_publisher = Some(stream_publisher);
+                    p.stream_task = Some(task);
+                }
+            }
+            // Replay-only: the task owns the publisher so both are dropped
+            // when the task ends after `ReplayEnded`.
+            None => {
+                Self::spawn_replay_then_live_task(subscription, events_tx, None, topic_status, Some(stream_publisher));
+            }
+        }
 
         Ok(())
     }
@@ -304,21 +346,6 @@ impl PandaNode {
             .collect())
     }
 
-    pub async fn has_operations_for_topic(&self, topic_id: Topic) -> Result<bool, sqlx::Error> {
-        let row = sqlx::query(
-            "SELECT EXISTS(
-                SELECT 1 FROM topics_v1 t
-                JOIN operations_v1 o ON o.verifying_key = t.author AND o.log_id = t.data_id
-                WHERE lower(hex(substr(t.topic, 3))) = ?
-             ) AS present",
-        )
-        .bind(topic_id.to_hex())
-        .fetch_one(&self.pool)
-        .await?;
-
-        Ok(row.get::<i64, _>("present") != 0)
-    }
-
     pub async fn clear_node_infos(&self) -> Result<(), sqlx::Error> {
         sqlx::query("DELETE FROM node_infos_v1").execute(&self.pool).await?;
         Ok(())
@@ -353,39 +380,40 @@ impl PandaNode {
         topic_id: Topic,
         events_tx: mpsc::Sender<IncomingOperation>,
     ) -> Result<(), SubscriptionError> {
-        let mut publishers = self.publishers.write().await;
-        let existing_publisher = publishers.iter_mut().find(|p| p.topic == topic_id);
+        {
+            let publishers = self.publishers.read().await;
+            if publishers.iter().any(|p| p.topic == topic_id && p.stream_publisher.is_some()) {
+                return Err(SubscriptionError::AlreadySubscribed(topic_id));
+            }
+        }
 
         let network = self.network.read().await;
         let (stream_publisher, stream_subscription) = network.stream_from::<Vec<u8>>(topic_id, StreamFrom::Frontier, None).await?;
         drop(network);
 
-        match existing_publisher {
-            Some(p) => {
-                if p.stream_publisher.is_some() {
-                    return Err(SubscriptionError::AlreadySubscribed(topic_id));
-                }
-
-                p.stream_publisher = Some(stream_publisher)
-            }
-            None => {
-                let publisher = Publisher {
-                    topic: topic_id,
-                    stream_publisher: Some(stream_publisher),
-                    ephemeral_publisher: None,
-                };
-
-                publishers.push(publisher);
-            }
-        }
-
-        drop(publishers);
-
         let topic_status = self.node_status.write().await.register_topic(topic_id);
-        Self::spawn_stream_task(stream_subscription, events_tx, Some(topic_status), false, |event| match event {
+        let task = Self::spawn_stream_task(stream_subscription, events_tx.clone(), Some(topic_status), |event| match event {
             SubscriptionEvent::Operation(op) => Some(*op),
             SubscriptionEvent::ReplayStarted { .. } | SubscriptionEvent::ReplayEnded => None,
         });
+
+        let mut publishers = self.publishers.write().await;
+        match publishers.iter_mut().find(|p| p.topic == topic_id) {
+            Some(p) => {
+                p.stream_publisher = Some(stream_publisher);
+                p.stream_task = Some(task);
+                p.live_tx = Some(events_tx);
+            }
+            None => {
+                publishers.push(Publisher {
+                    topic: topic_id,
+                    stream_publisher: Some(stream_publisher),
+                    stream_task: Some(task),
+                    live_tx: Some(events_tx),
+                    ephemeral_publisher: None,
+                });
+            }
+        }
 
         Ok(())
     }
@@ -414,6 +442,8 @@ impl PandaNode {
                 let publisher = Publisher {
                     topic: topic_id,
                     stream_publisher: None,
+                    stream_task: None,
+                    live_tx: None,
                     ephemeral_publisher: Some(ephemeral_publisher),
                 };
 
@@ -430,16 +460,13 @@ impl PandaNode {
 
     /// Spawns a task forwarding every event from `subscription` to `events_tx`,
     /// via `map_event` (returning `None` drops the event). `topic_status`, if
-    /// given, is updated on sync events. If `stop_after_replay_ended`, the task
-    /// ends right after forwarding `ReplayEnded` instead of continuing to read
-    /// from `subscription` (see `replay_region_topic_as`'s doc comment).
+    /// given, is updated on sync events.
     fn spawn_stream_task<O: Send + 'static>(
         mut subscription: StreamSubscription<Vec<u8>>,
         events_tx: mpsc::Sender<O>,
         topic_status: Option<Arc<RwLock<TopicStatus>>>,
-        stop_after_replay_ended: bool,
         map_event: impl Fn(SubscriptionEvent) -> Option<O> + Send + 'static,
-    ) {
+    ) -> JoinHandle<()> {
         tokio::spawn(async move {
             while let Some(event) = subscription.next().await {
                 match event {
@@ -471,7 +498,89 @@ impl PandaNode {
                         if let Some(mapped) = map_event(SubscriptionEvent::ReplayEnded) {
                             let _ = events_tx.send(mapped).await;
                         }
-                        if stop_after_replay_ended {
+                    }
+                    StreamEvent::DecodeFailed { error, .. } => {
+                        tracing::error!("failed decoding operation: {error}");
+                    }
+                    StreamEvent::ReplayFailed { error, .. } => {
+                        tracing::error!("error replaying operation stream: {error}");
+                    }
+                    event @ (StreamEvent::SyncStarted { .. } | StreamEvent::SyncEnded { .. }) => {
+                        if let Some(status) = &topic_status {
+                            status.write().await.handle_stream_event(&event);
+                        }
+                    }
+                    StreamEvent::ImportStarted { .. } | StreamEvent::ImportEnded { .. } => {}
+                    StreamEvent::ProcessingFailed { error, .. } => {
+                        tracing::error!("operation processing failed: {error}");
+                    }
+                    StreamEvent::AckFailed { error, .. } => {
+                        tracing::error!("operation ack failed: {error}");
+                    }
+                    StreamEvent::Space { .. } | StreamEvent::Member(_) | StreamEvent::Group { .. } => {}
+                }
+            }
+        })
+    }
+
+    /// Spawns a task forwarding a replay stream's events. Everything up to and
+    /// including `ReplayEnded` goes to `replay_tx`, which is then dropped so
+    /// the requester's channel closes. All operations — replayed and live —
+    /// are also forwarded to `live_tx`, so the topic's live subscribers keep
+    /// receiving everything (idempotently) and nothing processed while the
+    /// stream was restarting is lost.
+    ///
+    /// When `live_tx` is `None` (replaying a topic with no live subscription)
+    /// the task ends after `ReplayEnded`; the `publisher` keep-alive is then
+    /// dropped as well, unregistering the topic.
+    fn spawn_replay_then_live_task(
+        mut subscription: StreamSubscription<Vec<u8>>,
+        replay_tx: mpsc::Sender<SubscriptionEvent>,
+        live_tx: Option<mpsc::Sender<IncomingOperation>>,
+        topic_status: Option<Arc<RwLock<TopicStatus>>>,
+        publisher: Option<StreamPublisher<Vec<u8>>>,
+    ) -> JoinHandle<()> {
+        tokio::spawn(async move {
+            let _publisher = publisher;
+            let mut replay_tx = Some(replay_tx);
+
+            while let Some(event) = subscription.next().await {
+                match event {
+                    StreamEvent::Processed { operation: op, .. } => {
+                        let (log_id, seq_num) = log_position(&op);
+                        let incoming = IncomingOperation {
+                            author: op.author(),
+                            topic: op.topic(),
+                            bytes: op.message().clone(),
+                            operation_id: op.id(),
+                            received_timestamp: op.timestamp(),
+                            log_id,
+                            seq_num,
+                        };
+                        if let Some(live_tx) = &live_tx
+                            && live_tx.send(incoming.clone()).await.is_err()
+                        {
+                            break;
+                        }
+                        if let Some(tx) = &replay_tx
+                            && tx.send(SubscriptionEvent::Operation(Box::new(incoming))).await.is_err()
+                        {
+                            // The requester is gone; keep forwarding live.
+                            replay_tx = None;
+                        }
+                    }
+                    StreamEvent::ReplayStarted { total_operations } => {
+                        if let Some(tx) = &replay_tx
+                            && tx.send(SubscriptionEvent::ReplayStarted { total_operations }).await.is_err()
+                        {
+                            replay_tx = None;
+                        }
+                    }
+                    StreamEvent::ReplayEnded => {
+                        if let Some(tx) = replay_tx.take() {
+                            let _ = tx.send(SubscriptionEvent::ReplayEnded).await;
+                        }
+                        if live_tx.is_none() {
                             break;
                         }
                     }
@@ -496,7 +605,7 @@ impl PandaNode {
                     StreamEvent::Space { .. } | StreamEvent::Member(_) | StreamEvent::Group { .. } => {}
                 }
             }
-        });
+        })
     }
 
     async fn stream_publisher_for(&self, topic_id: Topic) -> Result<StreamPublisher<Vec<u8>>, PandaPublishError> {
@@ -608,14 +717,13 @@ mod tests {
         assert_eq!(received.unwrap().bytes, b"first");
     }
 
-    /// Two named-cursor replays of the same topic run independently from the
-    /// start, without interfering with each other's ack state.
+    /// A replay delivers the full history to the requester, then closes the
+    /// replay channel; the topic's live subscription keeps working afterwards.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn named_cursor_replays_are_independent() {
+    async fn replay_delivers_history_then_closes_and_live_continues() {
         let node = spawn_test_node().await;
         let topic = RegionAppTopic::new(RegionId::generate(), "test-app");
 
-        // The primary subscription is required before publishing works.
         let (primary_tx, mut primary_rx) = mpsc::channel::<IncomingOperation>(32);
         node.subscribe_to_region_topic(&topic, primary_tx).await.unwrap();
 
@@ -626,37 +734,42 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), primary_rx.recv()).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), primary_rx.recv()).await.unwrap();
 
-        // Instance "a" replays from the start under its own cursor name.
-        let (tx_a, mut rx_a) = mpsc::channel::<SubscriptionEvent>(32);
-        node.replay_region_topic_as(&topic, "instance-a", tx_a).await.unwrap();
+        let (replay_tx, mut replay_rx) = mpsc::channel::<SubscriptionEvent>(32);
+        node.replay_region_topic(&topic, replay_tx).await.unwrap();
 
         assert!(matches!(
-            next_event(&mut rx_a).await,
+            next_event(&mut replay_rx).await,
             SubscriptionEvent::ReplayStarted { total_operations: 2 }
         ));
-        assert_eq!(next_operation_bytes(&mut rx_a).await, b"first");
-        assert_eq!(next_operation_bytes(&mut rx_a).await, b"second");
-        assert!(matches!(next_event(&mut rx_a).await, SubscriptionEvent::ReplayEnded));
+        assert_eq!(next_operation_bytes(&mut replay_rx).await, b"first");
+        assert_eq!(next_operation_bytes(&mut replay_rx).await, b"second");
+        assert!(matches!(next_event(&mut replay_rx).await, SubscriptionEvent::ReplayEnded));
 
-        // Instance "b" independently replays the same history under a
-        // different cursor name, unaffected by instance "a"'s cursor.
-        let (tx_b, mut rx_b) = mpsc::channel::<SubscriptionEvent>(32);
-        node.replay_region_topic_as(&topic, "instance-b", tx_b).await.unwrap();
+        // The replay channel closes after `ReplayEnded`: a live operation
+        // published afterwards must never reach it.
+        node.publish_to_region_topic(&topic, b"third".to_vec()).await.unwrap();
 
-        assert!(matches!(
-            next_event(&mut rx_b).await,
-            SubscriptionEvent::ReplayStarted { total_operations: 2 }
-        ));
-        assert_eq!(next_operation_bytes(&mut rx_b).await, b"first");
-        assert_eq!(next_operation_bytes(&mut rx_b).await, b"second");
-        assert!(matches!(next_event(&mut rx_b).await, SubscriptionEvent::ReplayEnded));
+        let event = tokio::time::timeout(Duration::from_secs(5), replay_rx.recv())
+            .await
+            .expect("recv should return promptly once the replay channel has closed");
+        assert!(event.is_none(), "expected the replay channel to be closed, but got another event");
+
+        // ... but it does reach the topic's live subscription, which kept
+        // running through the restart (and also re-received the replayed
+        // history while the replay was running).
+        let mut live = Vec::new();
+        while let Ok(Some(op)) = tokio::time::timeout(Duration::from_secs(5), primary_rx.recv()).await {
+            live.push(op.bytes);
+            if live.len() == 3 {
+                break;
+            }
+        }
+        assert_eq!(live, vec![b"first".to_vec(), b"second".to_vec(), b"third".to_vec()]);
     }
 
-    /// The replay task stops right after `ReplayEnded` — a live operation
-    /// published afterwards must never reach it, and the channel must close
-    /// (not just go quiet) to prove the task actually ended.
+    /// Sequential replays of the same topic each deliver the full history.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn named_cursor_replay_stops_after_replay_ended() {
+    async fn sequential_replays_each_deliver_full_history() {
         let node = spawn_test_node().await;
         let topic = RegionAppTopic::new(RegionId::generate(), "test-app");
 
@@ -664,25 +777,43 @@ mod tests {
         node.subscribe_to_region_topic(&topic, primary_tx).await.unwrap();
 
         node.publish_to_region_topic(&topic, b"first".to_vec()).await.unwrap();
+        node.publish_to_region_topic(&topic, b"second".to_vec()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), primary_rx.recv()).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), primary_rx.recv()).await.unwrap();
 
-        let (tx, mut rx) = mpsc::channel::<SubscriptionEvent>(32);
-        node.replay_region_topic_as(&topic, "instance-a", tx).await.unwrap();
+        for _ in 0..2 {
+            let (replay_tx, mut replay_rx) = mpsc::channel::<SubscriptionEvent>(32);
+            node.replay_region_topic(&topic, replay_tx).await.unwrap();
+
+            assert!(matches!(
+                next_event(&mut replay_rx).await,
+                SubscriptionEvent::ReplayStarted { total_operations: 2 }
+            ));
+            assert_eq!(next_operation_bytes(&mut replay_rx).await, b"first");
+            assert_eq!(next_operation_bytes(&mut replay_rx).await, b"second");
+            assert!(matches!(next_event(&mut replay_rx).await, SubscriptionEvent::ReplayEnded));
+        }
+    }
+
+    /// Replaying a topic with no live subscription and no history emits an
+    /// empty replay and closes the channel (fire-and-forget).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn replay_without_subscription_replays_empty_history_then_closes() {
+        let node = spawn_test_node().await;
+        let topic = RegionAppTopic::new(RegionId::generate(), "test-app");
+
+        let (replay_tx, mut replay_rx) = mpsc::channel::<SubscriptionEvent>(32);
+        node.replay_region_topic(&topic, replay_tx).await.unwrap();
 
         assert!(matches!(
-            next_event(&mut rx).await,
-            SubscriptionEvent::ReplayStarted { total_operations: 1 }
+            next_event(&mut replay_rx).await,
+            SubscriptionEvent::ReplayStarted { total_operations: 0 }
         ));
-        assert_eq!(next_operation_bytes(&mut rx).await, b"first");
-        assert!(matches!(next_event(&mut rx).await, SubscriptionEvent::ReplayEnded));
+        assert!(matches!(next_event(&mut replay_rx).await, SubscriptionEvent::ReplayEnded));
 
-        // Published after replay ended: a still-running subscription would
-        // deliver this as a live operation.
-        node.publish_to_region_topic(&topic, b"second".to_vec()).await.unwrap();
-
-        let event = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        let event = tokio::time::timeout(Duration::from_secs(5), replay_rx.recv())
             .await
-            .expect("recv should return promptly once the subscription task has ended");
-        assert!(event.is_none(), "expected the channel to be closed, but got another event");
+            .expect("recv should return promptly once the replay channel has closed");
+        assert!(event.is_none(), "expected the replay channel to be closed, but got another event");
     }
 }

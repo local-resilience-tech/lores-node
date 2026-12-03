@@ -292,11 +292,7 @@ impl Panda for PandaService {
         node.register_region(region_app_topic.region_id.clone()).await;
 
         if wants_replay(req.cursor) {
-            // Scoped per app instance: cursor names are keyed globally by name
-            // alone, not by (topic, name), so reusing one name across app
-            // instances would corrupt their replay positions.
-            let cursor_name = format!("{}:{}", region_app_topic.app_id, ids.instance_id);
-            let events = replay_then_live(&node, &region_app_topic, cursor_name, receiver)
+            let events = replay_then_live(&node, &region_app_topic, receiver)
                 .await
                 .map_err(subscription_error_to_status)
                 .inspect_err(|e| warn!("[subscribe] failed to start replay subscription: {e}"))?;

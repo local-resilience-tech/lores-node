@@ -14,11 +14,11 @@ default-members = ["lores-node-axum"]
 
 [workspace.dependencies]
 hex = "0.4"
-p2panda = "0.8.1"
-p2panda-core = "0.8.1"
-p2panda-encryption = "0.8.1"
-p2panda-net = "0.8.1"
-p2panda-store = "0.8.1"
+p2panda = "0.8.2"
+p2panda-core = "0.8.2"
+p2panda-encryption = "0.8.2"
+p2panda-net = "0.8.2"
+p2panda-store = "0.8.2"
 prost = "0.14"
 serde = { version = "1.0" }
 sqlx = { version = "0.9", default-features = false }

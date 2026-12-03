@@ -181,11 +181,7 @@ impl PandaContainer {
         for region_id in region_ids {
             let admin_topic = RegionAdminTopic::new(region_id);
             let (incoming_tx, mut incoming_rx) = mpsc::channel::<SubscriptionEvent>(32);
-            // Scoped per topic: cursor names are keyed globally by name alone,
-            // not by (topic, name), so reusing one name across topics would
-            // corrupt their replay positions.
-            let cursor_name = format!("local-rebuild:{}", admin_topic.p2panda_topic().to_hex());
-            node.replay_region_topic_as(&admin_topic, cursor_name, incoming_tx).await?;
+            node.replay_region_topic(&admin_topic, incoming_tx).await?;
 
             let events_tx = self.lores_events_tx.clone();
             tokio::spawn(async move {
