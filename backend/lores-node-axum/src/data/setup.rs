@@ -16,7 +16,7 @@ fn db_url(name: &str, version: Option<u32>) -> String {
     format!("sqlite:{}/{}.sqlite", *DATA_DIR, file_basename)
 }
 
-const OPERATIONS_DATABASE_VERSION: u32 = 1;
+const OPERATIONS_DATABASE_VERSION: u32 = 2;
 
 fn database_url() -> String {
     db_url("projections", Some(OPERATIONS_DATABASE_VERSION))

@@ -1,10 +1,6 @@
-//! Stitches a bounded named-cursor replay together with an already-running
-//! live subscription, so a caller sees replayed history followed by a
-//! seamless, gap-free, duplicate-free live stream.
-//!
-//! Not yet wired into `lores-p2panda-server`'s `Subscribe` RPC — the
-//! proto/request shape needed to ask for a replay doesn't exist yet.
-#![allow(dead_code)]
+//! Stitches a bounded replay together with an already-running live
+//! subscription, so a caller sees replayed history followed by a seamless,
+//! gap-free, duplicate-free live stream.
 
 use p2panda::operation::LogId;
 use p2panda_core::logs::LogHeights;
@@ -13,10 +9,10 @@ use tokio::sync::{broadcast, mpsc};
 use tracing::warn;
 
 use crate::panda_node::{IncomingOperation, PandaNode, SubscriptionError, SubscriptionEvent};
-use crate::region::{RegionAppTopic, RegionTopic};
+use crate::region::RegionAppTopic;
 
-/// Replays `region_app_topic` under `cursor_name`, then hands off to `live`
-/// for ongoing delivery once the replay ends, filtering out anything `live`
+/// Replays `region_app_topic` from the start, then hands off to `live` for
+/// ongoing delivery once the replay ends, filtering out anything `live`
 /// re-delivers that the replay already covered.
 ///
 /// `live` must already be subscribed (i.e. obtained before this call) so no
@@ -24,43 +20,17 @@ use crate::region::{RegionAppTopic, RegionTopic};
 pub async fn replay_then_live(
     node: &PandaNode,
     region_app_topic: &RegionAppTopic,
-    cursor_name: String,
     mut live: broadcast::Receiver<IncomingOperation>,
 ) -> Result<mpsc::Receiver<SubscriptionEvent>, SubscriptionError> {
-    // p2panda's replay stream silently emits nothing at all (neither
-    // ReplayStarted nor ReplayEnded) for a topic with no history, rather than
-    // an empty replay — so we check upfront and skip it entirely rather than
-    // waiting forever for an event that will never come.
-    let has_history = node.has_operations_for_topic(region_app_topic.p2panda_topic()).await.map_err(|e| {
-        tracing::error!("failed to check operation history for topic: {e}");
-        SubscriptionError::ServerError
-    })?;
-
-    let mut replay_rx = if has_history {
-        let (replay_tx, replay_rx) = mpsc::channel::<SubscriptionEvent>(32);
-        node.replay_region_topic_as(region_app_topic, cursor_name, replay_tx).await?;
-        replay_rx
-    } else {
-        mpsc::channel::<SubscriptionEvent>(1).1
-    };
+    let (replay_tx, mut replay_rx) = mpsc::channel::<SubscriptionEvent>(32);
+    node.replay_region_topic(region_app_topic, replay_tx).await?;
 
     let (out_tx, out_rx) = mpsc::channel::<SubscriptionEvent>(32);
 
     tokio::spawn(async move {
         let mut state = Cursor::<VerifyingKey, LogId>::new("replay-handoff-dedup", LogHeights::default());
         let mut backlog: Vec<IncomingOperation> = Vec::new();
-        let mut replaying = has_history;
-
-        if !has_history {
-            // Synthesize the lifecycle events callers would otherwise expect
-            // from a (skipped) replay, then fall straight through to live.
-            if out_tx.send(SubscriptionEvent::ReplayStarted { total_operations: 0 }).await.is_err() {
-                return;
-            }
-            if out_tx.send(SubscriptionEvent::ReplayEnded).await.is_err() {
-                return;
-            }
-        }
+        let mut replaying = true;
 
         loop {
             tokio::select! {
@@ -236,7 +206,7 @@ mod tests {
         node.publish_to_region_topic(&topic, b"before-1".to_vec()).await.unwrap();
         node.publish_to_region_topic(&topic, b"before-2".to_vec()).await.unwrap();
 
-        let mut handoff = replay_then_live(&node, &topic, "test-cursor".to_string(), live).await.unwrap();
+        let mut handoff = replay_then_live(&node, &topic, live).await.unwrap();
 
         assert!(matches!(
             next_event(&mut handoff).await,
@@ -255,7 +225,7 @@ mod tests {
         let topic = RegionAppTopic::new(RegionId::generate(), "test-app");
 
         let live = subscribe_live(&node, &topic).await;
-        let mut handoff = replay_then_live(&node, &topic, "test-cursor".to_string(), live).await.unwrap();
+        let mut handoff = replay_then_live(&node, &topic, live).await.unwrap();
 
         assert!(matches!(
             next_event(&mut handoff).await,
@@ -276,7 +246,7 @@ mod tests {
         node.publish_to_region_topic(&topic, b"before-1".to_vec()).await.unwrap();
         node.publish_to_region_topic(&topic, b"before-2".to_vec()).await.unwrap();
 
-        let mut handoff = replay_then_live(&node, &topic, "test-cursor".to_string(), live).await.unwrap();
+        let mut handoff = replay_then_live(&node, &topic, live).await.unwrap();
 
         assert!(matches!(
             next_event(&mut handoff).await,
@@ -304,7 +274,7 @@ mod tests {
         node.publish_to_region_topic(&topic, b"overlap-1".to_vec()).await.unwrap();
         node.publish_to_region_topic(&topic, b"overlap-2".to_vec()).await.unwrap();
 
-        let mut handoff = replay_then_live(&node, &topic, "test-cursor".to_string(), live).await.unwrap();
+        let mut handoff = replay_then_live(&node, &topic, live).await.unwrap();
 
         let mut replayed = Vec::new();
         loop {
@@ -334,7 +304,7 @@ mod tests {
         node.publish_to_region_topic(&topic, b"overlap-3".to_vec()).await.unwrap();
         node.publish_to_region_topic(&topic, b"overlap-4".to_vec()).await.unwrap();
 
-        let mut handoff = replay_then_live(&node, &topic, "test-cursor".to_string(), live).await.unwrap();
+        let mut handoff = replay_then_live(&node, &topic, live).await.unwrap();
 
         // Replay reads straight from persisted history, so it's unaffected by
         // the live receiver having lagged and dropped some of these.
