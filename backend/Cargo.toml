@@ -14,11 +14,11 @@ default-members = ["lores-node-axum"]
 
 [workspace.dependencies]
 hex = "0.4"
-p2panda = "0.7.1"
-p2panda-core = "0.7.1"
-p2panda-encryption = "0.7.1"
-p2panda-net = "0.7.1"
-p2panda-store = "0.7.1"
+p2panda = "0.8.1"
+p2panda-core = "0.8.1"
+p2panda-encryption = "0.8.1"
+p2panda-net = "0.8.1"
+p2panda-store = "0.8.1"
 prost = "0.14"
 serde = { version = "1.0" }
 sqlx = { version = "0.9", default-features = false }
@@ -30,15 +30,5 @@ tonic-prost = "0.14"
 tonic-prost-build = "0.14"
 
 [patch.crates-io]
-p2panda = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-auth = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-core = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-discovery = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-encryption = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-net = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-spaces = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-store = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-stream = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
-p2panda-sync = { git = "https://github.com/jadehopepunk/p2panda.git", branch = "expose-named-stream-cursors" }
 tower-sessions-sqlx-store = { git = "https://github.com/maxcountryman/tower-sessions-stores.git", rev = "75cb75792d0a8d9231723b07e7524897201ef73b" }
 axum-login = { git = "https://github.com/maxcountryman/axum-login.git", rev = "151c72d7a1b4646830f86b4332e6bd6e34d719a7" }

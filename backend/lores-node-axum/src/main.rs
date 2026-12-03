@@ -58,6 +58,8 @@ async fn main() {
     // CONFIG PARAMS
     let base_url = std::env::var("BASE_URL").unwrap_or_else(|_| "http://lores.localhost:5173".to_string());
 
+    info!("Running with BASE_URL = {}", base_url);
+
     // LOGGING AND TRACING
     tracing_subscriber::fmt()
         // This allows you to use, e.g., `RUST_LOG=info` or `RUST_LOG=debug`

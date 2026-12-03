@@ -493,7 +493,7 @@ impl PandaNode {
                     StreamEvent::AckFailed { error, .. } => {
                         tracing::error!("operation ack failed: {error}");
                     }
-                    StreamEvent::Space { .. } | StreamEvent::Member(_) => {}
+                    StreamEvent::Space { .. } | StreamEvent::Member(_) | StreamEvent::Group { .. } => {}
                 }
             }
         });

@@ -1,4 +1,4 @@
-use tracing::info;
+use tracing::{error, info};
 mod config;
 mod event_encoding;
 pub mod lores_events;
@@ -57,7 +57,7 @@ pub async fn start_panda(config_state: &LoresNodeConfigState, container: &PandaC
     container.set_bootstrap_node_ids(bootstrap_node_ids).await;
 
     if let Err(e) = container.start(&operation_database_url()).await {
-        info!("Failed to start P2PandaContainer on liftoff: {:?}", e);
+        error!("Failed to start P2PandaContainer on liftoff: {:?}", e);
     }
 
     match config.region_ids {
