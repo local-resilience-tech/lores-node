@@ -12,7 +12,7 @@ use lores_p2panda::{
 
 use crate::{api::auth_api::auth_backend::User, panda_comms::lores_events::NodeHeartbeatDataV1};
 
-const NETWORK_PROTOCOL_GENERATION: u32 = 2;
+const NETWORK_PROTOCOL_VERSION: u32 = 2;
 
 pub struct NodeStatusSnapshot {
     pub topics: Vec<TopicStatusSnapshot>,
@@ -127,7 +127,7 @@ impl PandaContainer {
         boostrap_node_ids: &[VerifyingKey],
         operations_database_url: &str,
     ) -> Result<(), PandaNodeError> {
-        let network_id = Hash::digest(format!("{network_name}:gen{NETWORK_PROTOCOL_GENERATION}").as_bytes());
+        let network_id = Hash::digest(format!("{network_name}:v{NETWORK_PROTOCOL_VERSION}").as_bytes());
 
         let required_params = RequiredNodeParams {
             credentials,
