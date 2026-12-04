@@ -22,6 +22,13 @@ export class Coordinate2D {
     return new Coordinate2D(this.x, 1 - this.y)
   }
 
+  isWithinUnitRange(): boolean {
+    return this.x >= 0 && this.x <= 1 && this.y >= 0 && this.y <= 1
+  }
+
+  clampToUnitRange(): Coordinate2D {
+    return new Coordinate2D(Math.min(Math.max(this.x, 0), 1), Math.min(Math.max(this.y, 0), 1))
+  }
   toScreenPercent(): Coordinate2D {
     return new Coordinate2D(this.x * 100, this.y * 100)
   }
