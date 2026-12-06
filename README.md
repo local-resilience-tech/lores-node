@@ -90,9 +90,7 @@ Each node uses a separate set of SQLite databases under `backend/data/node_data/
 Both hostnames must resolve to `127.0.0.1`. Add this line to `/etc/hosts` if it is not already there:
 
 ```
-
 127.0.0.1 lores.localhost lores2.localhost
-
 ```
 
 Docker must be running. The two nodes will discover each other automatically via mDNS once they are on the same bridge network.

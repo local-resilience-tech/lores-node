@@ -12,6 +12,8 @@ use lores_p2panda::{
 
 use crate::{api::auth_api::auth_backend::User, panda_comms::lores_events::NodeHeartbeatDataV1};
 
+const NETWORK_PROTOCOL_VERSION: u32 = 2;
+
 pub struct NodeStatusSnapshot {
     pub topics: Vec<TopicStatusSnapshot>,
 }
@@ -125,9 +127,11 @@ impl PandaContainer {
         boostrap_node_ids: &[VerifyingKey],
         operations_database_url: &str,
     ) -> Result<(), PandaNodeError> {
+        let network_id = Hash::digest(format!("{network_name}:v{NETWORK_PROTOCOL_VERSION}").as_bytes());
+
         let required_params = RequiredNodeParams {
             credentials,
-            network_id: Hash::digest(network_name.as_bytes()),
+            network_id,
             bootstrap_node_ids: boostrap_node_ids.to_owned(),
             relay_url: None,
         };
@@ -177,11 +181,7 @@ impl PandaContainer {
         for region_id in region_ids {
             let admin_topic = RegionAdminTopic::new(region_id);
             let (incoming_tx, mut incoming_rx) = mpsc::channel::<SubscriptionEvent>(32);
-            // Scoped per topic: cursor names are keyed globally by name alone,
-            // not by (topic, name), so reusing one name across topics would
-            // corrupt their replay positions.
-            let cursor_name = format!("local-rebuild:{}", admin_topic.p2panda_topic().to_hex());
-            node.replay_region_topic_as(&admin_topic, cursor_name, incoming_tx).await?;
+            node.replay_region_topic(&admin_topic, incoming_tx).await?;
 
             let events_tx = self.lores_events_tx.clone();
             tokio::spawn(async move {

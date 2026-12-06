@@ -1,4 +1,4 @@
-import { Card, Combobox, createTheme, Input, InputWrapper, Paper, Tabs, CSSVariablesResolver } from "@mantine/core"
+import { Card, Combobox, createTheme, Input, InputWrapper, Paper, Tabs, CSSVariablesResolver, Table } from "@mantine/core"
 
 // Lores website orange palette (--orange0 through --orange9)
 const loresOrange: [string, string, string, string, string, string, string, string, string, string] = [
@@ -133,6 +133,13 @@ export const theme = createTheme({
       styles: (theme) => ({
         root: {
           "--tab-border-color": theme.colors.loresBlue[8],
+        },
+      }),
+    }),
+    Table: Table.extend({
+      styles: (theme) => ({
+        table: {
+          backgroundColor: theme.colors.loresBlue[6],
         },
       }),
     }),
