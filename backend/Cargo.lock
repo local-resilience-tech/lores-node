@@ -2918,7 +2918,7 @@ dependencies = [
 
 [[package]]
 name = "lores-node"
-version = "0.24.3"
+version = "0.25.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2959,7 +2959,7 @@ dependencies = [
 
 [[package]]
 name = "lores-p2panda"
-version = "0.24.3"
+version = "0.25.0"
 dependencies = [
  "hex",
  "p2panda",

@@ -1,7 +1,7 @@
 {
   "name": "lores-node-frontend",
   "private": true,
-  "version": "0.24.3",
+  "version": "0.25.0",
   "type": "module",
   "repository": {
     "type": "git",
