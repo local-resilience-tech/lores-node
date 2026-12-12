@@ -38,6 +38,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(delete_registered_domain_provider))
         .routes(routes!(update_registered_domain_provider_details))
         .routes(routes!(get_available_domain_providers))
+        .routes(routes!(upsert_domain_assignments))
 }
 
 #[derive(Deserialize, ToSchema, Debug, Clone)]
@@ -45,6 +46,8 @@ pub struct DomainManagementCredentials {
     pub provider: DomainProvider,
     pub username: String,
     pub credential: String,
+    pub domain: String,
+    pub tld: String,
 }
 
 impl DomainManagementCredentials {
@@ -55,6 +58,8 @@ impl DomainManagementCredentials {
             credential: self.credential,
             username: self.username,
             registered_by: registered_by.to_string(),
+            domain: self.domain,
+            tld: self.tld,
         }
     }
 }
@@ -66,6 +71,59 @@ impl DomainManagementCredentials {
         }
         if self.credential.trim().is_empty() {
             return Err("credential must not be empty".to_string());
+        }
+        if self.domain.trim().is_empty() {
+            return Err("domain must not be empty".to_string());
+        }
+        if self.tld.trim().is_empty() {
+            return Err("tld must not be empty".to_string());
+        }
+
+        Ok(())
+    }
+}
+
+// TO DO - move this into another layer
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone)]
+pub enum DomainAssignmentStatus {
+    New,
+    Edited,
+    Removed,
+    Pending,
+    Failed,
+    AwaitingNodeId,
+    Ok,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq)]
+pub enum DomainAssignmentType {
+    Available,
+    Restricted,
+}
+
+#[derive(Deserialize, ToSchema, Debug, Clone)]
+pub struct DomainAssignment {
+    pub subdomain: String,
+    pub assigned_region_id: Option<String>,
+    pub assigned_node_id: Option<String>,
+    pub assignment_type: DomainAssignmentType,
+    pub status: DomainAssignmentStatus,
+}
+
+impl DomainAssignment {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.subdomain.trim().is_empty() {
+            return Err("subdomain must not be empty".to_string());
+        }
+
+        if self.assignment_type == DomainAssignmentType::Available && self.assigned_region_id.is_none() {
+            return Err("assigned_region_id must be provided for 'Available Domains'".to_string());
+        }
+
+        if self.assignment_type == DomainAssignmentType::Restricted
+            && (self.assigned_region_id.is_some() || self.assigned_node_id.is_some())
+        {
+            return Err("'Restricted Domains' cannot be assigned to regions or nodes".to_string());
         }
 
         Ok(())
@@ -134,6 +192,8 @@ async fn register_domain_provider(
             domain_provider: row.domain_provider,
             username: row.username,
             credential: row.credential,
+            domain: row.domain,
+            tld: row.tld,
         }))
         .await;
 
@@ -163,6 +223,8 @@ async fn get_registered_domain_provider_details(Extension(db): Extension<Databas
             domain_provider: domain.domain_provider,
             username: domain.username,
             credential: domain.credential,
+            domain: domain.domain,
+            tld: domain.tld,
         })
         .collect();
 
@@ -257,8 +319,27 @@ async fn update_registered_domain_provider_details(
             domain_provider: row.domain_provider,
             username: row.username,
             credential: row.credential,
+            domain: row.domain,
+            tld: row.tld,
         }))
         .await;
 
     (StatusCode::OK, row.registration_id).into_response()
+}
+
+#[utoipa::path(
+    put, path = "/{domain_registration_id}/domain_assignment",
+    params(("domain_registration_id" = String, Path)),
+    request_body(content = Vec<DomainAssignment>, content_type = "application/json"),
+    responses(
+        (status = 200, body = String)
+    )
+)]
+async fn upsert_domain_assignments(Json(payload): Json<Vec<DomainAssignment>>) -> impl IntoResponse {
+    println!("{:?}", payload);
+    (
+        StatusCode::OK,
+        "Handle the upserts...".to_string(),
+    )
+        .into_response()
 }

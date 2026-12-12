@@ -6,6 +6,8 @@ pub struct DomainProviderRow {
     pub domain_provider: String,
     pub credential: String,
     pub username: String,
+    pub domain: String,
+    pub tld: String,
     pub registered_by: String,
 }
 
@@ -22,9 +24,11 @@ impl RegisteredDomainProvidersRepo {
     {
         sqlx::query::<Sqlite>(
             "
-            INSERT INTO domain_providers (registration_id, domain_provider, credential, username, registered_by)
-            VALUES(?, ?, ?, ?, ?)
-            ON CONFLICT(registration_id) DO UPDATE SET credential = excluded.credential AND username = excluded.username AND registered_by = excluded.registered_by
+            INSERT INTO domain_providers (registration_id, domain_provider, credential, username, registered_by, domain, tld)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(registration_id)
+            DO UPDATE SET credential = excluded.credential AND username = excluded.username AND registered_by = excluded.registered_by
+            AND domain = excluded.domain AND tld = excluded.tld
             ",
         )
         .bind(&credentials.registration_id)
@@ -32,6 +36,8 @@ impl RegisteredDomainProvidersRepo {
         .bind(&credentials.credential)
         .bind(&credentials.username)
         .bind(&credentials.registered_by)
+        .bind(&credentials.domain)
+        .bind(&credentials.tld)
         .execute(pool)
         .await?;
 
@@ -41,7 +47,7 @@ impl RegisteredDomainProvidersRepo {
     pub async fn all(&self, pool: &SqlitePool) -> Result<Vec<DomainProviderRow>, sqlx::Error> {
         let rows = sqlx::query_as::<Sqlite, DomainProviderRow>(
             "
-                SELECT registration_id, domain_provider, credential, username, registered_by
+                SELECT registration_id, domain_provider, credential, username, registered_by, domain, tld
                 FROM domain_providers
             ",
         )

@@ -230,6 +230,8 @@ pub struct RegisteredDomainProviderDetail {
     pub domain_provider: String,
     pub username: String,
     pub credential: String,
+    pub domain: String,
+    pub tld: String
 }
 
 #[derive(Deserialize, ToSchema, Debug, Clone)]
