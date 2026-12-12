@@ -30,6 +30,7 @@ export default function RegisteredDomainProvidersList({ details }: RegisteredDom
       <Table.Thead>
         <Table.Tr>
           <Table.Th>Domain Provider</Table.Th>
+          <Table.Th>Domain</Table.Th>
           <Table.Th>Username</Table.Th>
           <Table.Th>Delete</Table.Th>
           <Table.Th>View</Table.Th>
@@ -50,10 +51,13 @@ interface RegisteredDomainProviderRowProps {
 }
 
 function RegisteredDomainProviderRow({ detail, handleDelete }: RegisteredDomainProviderRowProps) {
-  const { registration_id, domain_provider, username } = detail
+  const { registration_id, domain_provider, username, domain, tld } = detail
   return (
     <Table.Tr key={registration_id}>
       <Table.Td>{domain_provider}</Table.Td>
+      <Table.Td>
+        {domain}.{tld}
+      </Table.Td>
       <Table.Td>{username}</Table.Td>
       <Table.Td>
         <IconX style={{ cursor: "pointer", color: "red" }} onClick={() => handleDelete(registration_id)} />

@@ -65,6 +65,21 @@ export enum DomainProvider {
   Serversaurus = "Serversaurus",
 }
 
+export enum DomainAssignmentType {
+  Available = "Available",
+  Restricted = "Restricted",
+}
+
+export enum DomainAssignmentStatus {
+  New = "New",
+  Edited = "Edited",
+  Removed = "Removed",
+  Pending = "Pending",
+  Failed = "Failed",
+  AwaitingNodeId = "AwaitingNodeId",
+  Ok = "Ok",
+}
+
 export enum AdminLoginError {
   InvalidCredentials = "InvalidCredentials",
   NoPasswordSet = "NoPasswordSet",
@@ -158,9 +173,19 @@ export interface DockerStackWithServices {
   services: DockerService[]
 }
 
+export interface DomainAssignment {
+  assigned_node_id?: string | null
+  assigned_region_id?: string | null
+  assignment_type: DomainAssignmentType
+  status: DomainAssignmentStatus
+  subdomain: string
+}
+
 export interface DomainManagementCredentials {
   credential: string
+  domain: string
   provider: DomainProvider
+  tld: string
   username: string
 }
 
@@ -343,8 +368,10 @@ export interface RegionWithNodes {
 
 export interface RegisteredDomainProviderDetail {
   credential: string
+  domain: string
   domain_provider: string
   registration_id: string
+  tld: string
   username: string
 }
 
@@ -511,7 +538,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
 /**
  * @title lores-node
- * @version 0.24.3
+ * @version 0.25.0
  * @license
  */
 export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
@@ -734,6 +761,21 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         path: `/node_steward_api/domain_management/registered_domains`,
         method: "GET",
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @name UpsertDomainAssignments
+     * @request PUT:/node_steward_api/domain_management/{domain_registration_id}/domain_assignment
+     */
+    upsertDomainAssignments: (domainRegistrationId: string, data: DomainAssignment[], params: RequestParams = {}) =>
+      this.request<string, any>({
+        path: `/node_steward_api/domain_management/${domainRegistrationId}/domain_assignment`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
         ...params,
       }),
 
