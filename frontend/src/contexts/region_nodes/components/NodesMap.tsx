@@ -30,71 +30,75 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
 
   const offMapNodes = nodesWithPosition.filter((item) => !item.position.isWithinUnitRange())
 
-  return (
-    <Box
-      style={{
-        position: "relative",
-        display: "inline-block",
-        width: "100%",
-        overflow: "hidden",
-      }}
-      onClick={() => setSelectedNodeId(null)}
-    >
-      <Image src={map.map_data_url} alt="Region map" w="100%" h="auto" radius={0} />
-      {onMapNodes.map(({ node, position }) => (
-        <Popover
-          key={node.node_id}
-          opened={selectedNodeId === node.node_id}
-          onDismiss={() => setSelectedNodeId(null)}
-          withinPortal={false}
-          position="top"
-          offset={8}
-          withArrow
-          shadow="md"
-          middlewares={{ flip: true, shift: { padding: 8 } }}
-        >
-          <Popover.Target>
-            <Tooltip label={node.name ?? node.node_id} withArrow color="gray" disabled={selectedNodeId === node.node_id}>
-              <Box
-                style={{
-                  position: "absolute",
-                  left: `${position.toScreenPercent().x}%`,
-                  top: `${position.toScreenPercent().y}%`,
-                  transform: "translate(-50%, -100%)",
-                  cursor: "pointer",
-                  lineHeight: 0,
-                }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setSelectedNodeId((current) => (current === node.node_id ? null : node.node_id))
-                }}
-              >
-                <IconMapPinFilled color="blue" size={36} style={{ display: "block" }} />
-              </Box>
-            </Tooltip>
-          </Popover.Target>
+  const hasOffMapNodes = offMapNodes.length > 0
 
-          <Popover.Dropdown onClick={(event) => event.stopPropagation()} p={0} style={{ width: "min(420px, calc(100vw - 1rem))" }}>
-            <NodeCard
-              node={node}
-              isRegionCreator={regionCreatorId === node.node_id}
-              rightSection={
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="Close node details"
+  return (
+    <Box p={hasOffMapNodes ? "xl" : 0}>
+      <Box
+        style={{
+          position: "relative",
+          display: "inline-block",
+          width: "100%",
+          overflow: "hidden",
+        }}
+        onClick={() => setSelectedNodeId(null)}
+      >
+        <Image src={map.map_data_url} alt="Region map" w="100%" h="auto" radius={0} />
+        {onMapNodes.map(({ node, position }) => (
+          <Popover
+            key={node.node_id}
+            opened={selectedNodeId === node.node_id}
+            onDismiss={() => setSelectedNodeId(null)}
+            withinPortal={false}
+            position="top"
+            offset={8}
+            withArrow
+            shadow="md"
+            middlewares={{ flip: true, shift: { padding: 8 } }}
+          >
+            <Popover.Target>
+              <Tooltip label={node.name ?? node.node_id} withArrow color="gray" disabled={selectedNodeId === node.node_id}>
+                <Box
+                  style={{
+                    position: "absolute",
+                    left: `${position.toScreenPercent().x}%`,
+                    top: `${position.toScreenPercent().y}%`,
+                    transform: "translate(-50%, -100%)",
+                    cursor: "pointer",
+                    lineHeight: 0,
+                  }}
                   onClick={(event) => {
                     event.stopPropagation()
-                    setSelectedNodeId(null)
+                    setSelectedNodeId((current) => (current === node.node_id ? null : node.node_id))
                   }}
                 >
-                  <IconX size={16} />
-                </ActionIcon>
-              }
-            />
-          </Popover.Dropdown>
-        </Popover>
-      ))}
+                  <IconMapPinFilled color="blue" size={36} style={{ display: "block" }} />
+                </Box>
+              </Tooltip>
+            </Popover.Target>
+
+            <Popover.Dropdown onClick={(event) => event.stopPropagation()} p={0} style={{ width: "min(420px, calc(100vw - 1rem))" }}>
+              <NodeCard
+                node={node}
+                isRegionCreator={regionCreatorId === node.node_id}
+                rightSection={
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    aria-label="Close node details"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setSelectedNodeId(null)
+                    }}
+                  >
+                    <IconX size={16} />
+                  </ActionIcon>
+                }
+              />
+            </Popover.Dropdown>
+          </Popover>
+        ))}
+      </Box>
     </Box>
   )
 }
