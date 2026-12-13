@@ -24,6 +24,12 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
     return [{ node, position }]
   })
 
+  const nodesWithoutCoords = nodes.filter((node) => !node.latlng)
+
+  const onMapNodes = nodesWithPosition.filter((item) => item.position.isWithinUnitRange())
+
+  const offMapNodes = nodesWithPosition.filter((item) => !item.position.isWithinUnitRange())
+
   return (
     <Box
       style={{
@@ -35,7 +41,7 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
       onClick={() => setSelectedNodeId(null)}
     >
       <Image src={map.map_data_url} alt="Region map" w="100%" h="auto" radius={0} />
-      {nodesWithPosition.map(({ node, position }) => (
+      {onMapNodes.map(({ node, position }) => (
         <Popover
           key={node.node_id}
           opened={selectedNodeId === node.node_id}
@@ -52,8 +58,8 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
               <Box
                 style={{
                   position: "absolute",
-                  left: `${position.x}%`,
-                  top: `${position.y}%`,
+                  left: `${position.toScreenPercent().x}%`,
+                  top: `${position.toScreenPercent().y}%`,
                   transform: "translate(-50%, -100%)",
                   cursor: "pointer",
                   lineHeight: 0,
@@ -97,5 +103,5 @@ function interpolatePosition(min: LatLng, max: LatLng, source: LatLng): Coordina
   const minCoordinate = Coordinate2D.fromLatLng(min)
   const maxCoordinate = Coordinate2D.fromLatLng(max)
 
-  return Coordinate2D.fromLatLng(source).normalizeBetween(minCoordinate, maxCoordinate).invertYWithinUnitRange().toScreenPercent()
+  return Coordinate2D.fromLatLng(source).normalizeBetween(minCoordinate, maxCoordinate).invertYWithinUnitRange()
 }
