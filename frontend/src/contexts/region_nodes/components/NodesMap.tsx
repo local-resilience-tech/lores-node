@@ -39,7 +39,7 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           position: "relative",
           display: "inline-block",
           width: "100%",
-          overflow: "hidden",
+          overflow: hasOffMapNodes ? "visible" : "hidden",
         }}
         onClick={() => setSelectedNodeId(null)}
       >
