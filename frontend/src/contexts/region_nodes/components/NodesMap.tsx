@@ -5,6 +5,8 @@ import type { LatLng, RegionMap, RegionNodeDetails } from "../../../api/Api"
 import { Coordinate2D } from "../utilities/coordinate_2D"
 import NodeCard from "./NodeCard"
 
+const OFF_MAP_PIN_OFFSET_PX = 32
+
 type NodesMapProps = {
   map: RegionMap
   nodes: RegionNodeDetails[]
@@ -33,7 +35,7 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
   const hasOffMapNodes = offMapNodes.length > 0
 
   return (
-    <Box p={hasOffMapNodes ? "xl" : 0}>
+    <Box p={hasOffMapNodes ? "4rem" : 0}>
       <Box
         style={{
           position: "relative",
@@ -99,14 +101,17 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           </Popover>
         ))}
         {offMapNodes.map(({ node, position }) => {
-          const edgePosition = position.clampToUnitRange().toScreenPercent()
+          const clamped = position.clampToUnitRange()
+          const edgePosition = clamped.toScreenPercent()
+          const offsetX = Math.sign(position.x - clamped.x) * OFF_MAP_PIN_OFFSET_PX
+          const offsetY = Math.sign(position.y - clamped.y) * OFF_MAP_PIN_OFFSET_PX
           return (
             <Box
               key={node.node_id}
               style={{
                 position: "absolute",
-                left: `${edgePosition.x}%`,
-                top: `${edgePosition.y}%`,
+                left: `calc(${edgePosition.x}% + ${offsetX}px)`,
+                top: `calc(${edgePosition.y}% + ${offsetY}px)`,
                 transform: "translate(-50%, -100%)",
                 lineHeight: 0,
               }}
