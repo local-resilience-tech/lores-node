@@ -98,6 +98,23 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
             </Popover.Dropdown>
           </Popover>
         ))}
+        {offMapNodes.map(({ node, position }) => {
+          const edgePosition = position.clampToUnitRange().toScreenPercent()
+          return (
+            <Box
+              key={node.node_id}
+              style={{
+                position: "absolute",
+                left: `${edgePosition.x}%`,
+                top: `${edgePosition.y}%`,
+                transform: "translate(-50%, -100%)",
+                lineHeight: 0,
+              }}
+            >
+              <IconMapPinFilled color="orange" size={36} style={{ display: "block", opacity: 0.6 }} />
+            </Box>
+          )
+        })}
       </Box>
     </Box>
   )
