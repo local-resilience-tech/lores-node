@@ -1,5 +1,5 @@
 import { ActionIcon, Box, Image, Popover, Text, Tooltip } from "@mantine/core"
-import { IconMapPinFilled, IconX } from "@tabler/icons-react"
+import { IconArrowNarrowRight, IconMapPinFilled, IconX } from "@tabler/icons-react"
 import { useState } from "react"
 import type { LatLng, RegionMap, RegionNodeDetails } from "../../../api/Api"
 import { Coordinate2D } from "../utilities/coordinate_2D"
@@ -110,6 +110,7 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           const { eastKm, northKm } = distanceFromMap(node.latlng, map.min_latlng, map.max_latlng)
           const distanceKm = Math.hypot(eastKm, northKm)
           const distanceLabel = distanceKm < 1 ? "<1 km" : `~${Math.round(distanceKm)} km`
+          const angleDeg = (-Math.atan2(northKm, eastKm) * 180) / Math.PI
           return (
             <Box
               key={node.node_id}
@@ -122,20 +123,22 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
               }}
             >
               <IconMapPinFilled color="orange" size={36} style={{ display: "block", opacity: 0.6 }} />
-              <Text
-                size="xs"
-                c="orange"
+              <Box
                 style={{
                   position: "absolute",
                   top: "100%",
                   left: "50%",
                   transform: "translateX(-50%)",
-                  whiteSpace: "nowrap",
-                  lineHeight: 1.2,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
                 }}
               >
-                {distanceLabel}
-              </Text>
+                <IconArrowNarrowRight color="orange" size={16} style={{ transform: `rotate(${angleDeg}deg)` }} />
+                <Text size="xs" c="orange" style={{ whiteSpace: "nowrap", lineHeight: 1.2 }}>
+                  {distanceLabel}
+                </Text>
+              </Box>
             </Box>
           )
         })}
