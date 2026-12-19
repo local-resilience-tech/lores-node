@@ -1,4 +1,4 @@
-import { ActionIcon, Box, Image, Popover, Text, Tooltip } from "@mantine/core"
+import { ActionIcon, Box, Image, Popover, Stack, Text, Tooltip } from "@mantine/core"
 import { IconArrowNarrowRight, IconMapPinFilled, IconX } from "@tabler/icons-react"
 import { useState } from "react"
 import type { LatLng, RegionMap, RegionNodeDetails } from "../../../api/Api"
@@ -143,6 +143,14 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           )
         })}
       </Box>
+      {nodesWithoutCoords.length > 0 && (
+        <Stack mt={hasOffMapNodes ? "4rem" : "md"}>
+          <Text fw={500}>Nodes without a location</Text>
+          {nodesWithoutCoords.map((node) => (
+            <NodeCard key={node.node_id} node={node} isRegionCreator={regionCreatorId === node.node_id} />
+          ))}
+        </Stack>
+      )}
     </Box>
   )
 }
