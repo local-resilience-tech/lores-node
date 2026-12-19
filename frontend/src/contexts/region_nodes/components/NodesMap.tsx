@@ -3,6 +3,7 @@ import { IconMapPinFilled, IconX } from "@tabler/icons-react"
 import { useState } from "react"
 import type { LatLng, RegionMap, RegionNodeDetails } from "../../../api/Api"
 import { Coordinate2D } from "../utilities/coordinate_2D"
+import { distanceFromMap } from "../utilities/distance"
 import NodeCard from "./NodeCard"
 
 const OFF_MAP_PIN_OFFSET_PX = 32
@@ -105,6 +106,10 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           const edgePosition = clamped.toScreenPercent()
           const offsetX = Math.sign(position.x - clamped.x) * OFF_MAP_PIN_OFFSET_PX
           const offsetY = Math.sign(position.y - clamped.y) * OFF_MAP_PIN_OFFSET_PX
+          if (!node.latlng) return null
+          const { eastKm, northKm } = distanceFromMap(node.latlng, map.min_latlng, map.max_latlng)
+          const distanceKm = Math.hypot(eastKm, northKm)
+          const distanceLabel = distanceKm < 1 ? "<1 km" : `~${Math.round(distanceKm)} km`
           return (
             <Box
               key={node.node_id}
@@ -117,6 +122,20 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
               }}
             >
               <IconMapPinFilled color="orange" size={36} style={{ display: "block", opacity: 0.6 }} />
+              <Text
+                size="xs"
+                c="orange"
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  whiteSpace: "nowrap",
+                  lineHeight: 1.2,
+                }}
+              >
+                {distanceLabel}
+              </Text>
             </Box>
           )
         })}
