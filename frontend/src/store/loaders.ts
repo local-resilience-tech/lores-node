@@ -38,8 +38,12 @@ export async function loadInitialData(store: AppStore) {
   if (state.my_regions.all === null) loadRegions(store)
   if (state.localApps === null) loadLocalApps(store)
   if (state.regionApps === null) loadRegionApps(store)
-  if (state.registeredDomains.registeredDomainDetails === null) loadDomainManagementDetails(store)
-  if (state.registeredDomains.availableDomainProviders === null) loadAvailableDomainProviders(store)
+
+  // State only required for node stewards
+  if (state.me) {
+    if (state.registeredDomains.registeredDomainDetails === null) loadDomainManagementDetails(store)
+    if (state.registeredDomains.availableDomainProviders === null) loadAvailableDomainProviders(store)
+  }
 }
 
 async function loadNetwork(store: AppStore) {

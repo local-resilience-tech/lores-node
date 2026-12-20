@@ -1,10 +1,10 @@
 import { ActionIcon, Group, Modal, Stack, Table, Title } from "@mantine/core"
 import { useDisclosure } from "@mantine/hooks"
-import { IconEdit, IconPlus } from "@tabler/icons-react"
-import { AvailableDomainAssignmentForm, AvailableDomainAssignmentFormValues } from "./AvailableDomainAssignmentForm"
+import { IconEdit, IconPlus, IconX } from "@tabler/icons-react"
+import { AvailableDomainAssignmentForm } from "./AvailableDomainAssignmentForm"
 import { RegionWithTimestampedNodes } from "../../../store/my_regions"
 import { useState } from "react"
-import { RegisteredDomainProviderDetail } from "../../../api/Api"
+import { DomainAssignment, DomainAssignmentType, RegisteredDomainProviderDetail } from "../../../api/Api"
 import { useDomainAssignmentContext } from "../context/DomainAssignmentContext"
 
 interface AvailableDomainsListProps {
@@ -15,12 +15,10 @@ interface AvailableDomainsListProps {
 export default function AvailableDomainsList({ userCreatedRegions, domainProviderDetail }: AvailableDomainsListProps) {
   const [opened, { open, close }] = useDisclosure(false)
 
-  const { userCreatedRegionOptions, availableDomainAssignments, onSubmitAvailableDomain } = useDomainAssignmentContext()
-  const [assignmentToEdit, setAssignmentToEdit] = useState<{ value: AvailableDomainAssignmentFormValues; index: number } | undefined>(
-    undefined,
-  )
-  const onSubmit = (values: AvailableDomainAssignmentFormValues) => {
-    onSubmitAvailableDomain(values, assignmentToEdit?.index)
+  const { userCreatedRegionOptions, domainAssignments, onDeleteDomainAssignment, onSubmitDomainAssignment } = useDomainAssignmentContext()
+  const [assignmentToEdit, setAssignmentToEdit] = useState<DomainAssignment | undefined>(undefined)
+  const onSubmit = (values: DomainAssignment) => {
+    onSubmitDomainAssignment(values)
     close()
   }
 
@@ -51,39 +49,43 @@ export default function AvailableDomainsList({ userCreatedRegions, domainProvide
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {availableDomainAssignments.map((value, index) => {
-                const fullDomainDisplay = `${value.subdomain}.${domain}.${tld}`
-                const assignedRegionDisplay = userCreatedRegionOptions.find((r) => r.value === value.assignedRegionId)?.label
-                const assignedNodeId = value.assignedNodeId
-                const assignedNodeDisplay =
-                  userCreatedRegions.flatMap((r) => r.nodes).find((n) => n.node_id === assignedNodeId)?.name ??
-                  `${assignedNodeId?.substring(0, 20)}...`
+              {domainAssignments
+                .filter((a) => a.assignment_type === DomainAssignmentType.Available)
+                .map((value) => {
+                  const fullDomainDisplay = `${value.subdomain}.${domain}.${tld}`
+                  const assignedRegionDisplay = userCreatedRegionOptions.find((r) => r.value === value.assigned_region_id)?.label
+                  const assignedNodeId = value.assigned_node_id
+                  const assignedNodeDisplay =
+                    userCreatedRegions.flatMap((r) => r.nodes).find((n) => n.node_id === assignedNodeId)?.name ??
+                    `${assignedNodeId?.substring(0, 20)}...`
 
-                return (
-                  <Table.Tr key={value.subdomain}>
-                    <Table.Td>{fullDomainDisplay}</Table.Td>
-                    <Table.Td>{assignedRegionDisplay}</Table.Td>
-                    <Table.Td>{assignedNodeId && assignedNodeDisplay}</Table.Td>
-                    <Table.Td>Awaiting</Table.Td>
-                    <Table.Td>
-                      <IconEdit
-                        style={{ cursor: "pointer" }}
-                        onClick={() => {
-                          setAssignmentToEdit({ value, index })
-                          open()
-                        }}
-                      />
-                    </Table.Td>
-                    <Table.Td>Delete</Table.Td>
-                  </Table.Tr>
-                )
-              })}
+                  return (
+                    <Table.Tr key={value.subdomain}>
+                      <Table.Td>{fullDomainDisplay}</Table.Td>
+                      <Table.Td>{assignedRegionDisplay}</Table.Td>
+                      <Table.Td>{assignedNodeId && assignedNodeDisplay}</Table.Td>
+                      <Table.Td>{value.status}</Table.Td>
+                      <Table.Td>
+                        <IconEdit
+                          style={{ cursor: "pointer" }}
+                          onClick={() => {
+                            setAssignmentToEdit(value)
+                            open()
+                          }}
+                        />
+                      </Table.Td>
+                      <Table.Td>
+                        <IconX style={{ cursor: "pointer", color: "red" }} onClick={() => onDeleteDomainAssignment(value)} />
+                      </Table.Td>
+                    </Table.Tr>
+                  )
+                })}
             </Table.Tbody>
           </Table>
         </Group>
       </Stack>
       <Modal opened={opened} onClose={close} title="Add Available Domain" centered>
-        <AvailableDomainAssignmentForm onSubmit={onSubmit} existingAssignment={assignmentToEdit?.value} />
+        <AvailableDomainAssignmentForm onSubmit={onSubmit} existingAssignment={assignmentToEdit} />
       </Modal>
     </>
   )

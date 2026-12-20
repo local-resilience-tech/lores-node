@@ -73,7 +73,7 @@ export enum DomainAssignmentType {
 export enum DomainAssignmentStatus {
   New = "New",
   Edited = "Edited",
-  Removed = "Removed",
+  Deleted = "Deleted",
   Pending = "Pending",
   Failed = "Failed",
   AwaitingNodeId = "AwaitingNodeId",
@@ -176,9 +176,18 @@ export interface DockerStackWithServices {
 export interface DomainAssignment {
   assigned_node_id?: string | null
   assigned_region_id?: string | null
+  assignment_id: string
   assignment_type: DomainAssignmentType
   status: DomainAssignmentStatus
   subdomain: string
+}
+
+export interface DomainAssignmentErrors {
+  errors: Partial<Record<string, string>>
+}
+
+export interface DomainAssignmentsMap {
+  domain_assignments_map: Partial<Record<string, DomainAssignment[]>>
 }
 
 export interface DomainManagementCredentials {
@@ -738,6 +747,20 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     /**
      * No description
      *
+     * @name GetDomainAssignments
+     * @request GET:/node_steward_api/domain_management/domain_assignments
+     */
+    getDomainAssignments: (params: RequestParams = {}) =>
+      this.request<DomainAssignmentsMap, string>({
+        path: `/node_steward_api/domain_management/domain_assignments`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
      * @name RegisterDomainProvider
      * @request POST:/node_steward_api/domain_management/register
      */
@@ -771,7 +794,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request PUT:/node_steward_api/domain_management/{domain_registration_id}/domain_assignment
      */
     upsertDomainAssignments: (domainRegistrationId: string, data: DomainAssignment[], params: RequestParams = {}) =>
-      this.request<string, any>({
+      this.request<string, DomainAssignmentErrors>({
         path: `/node_steward_api/domain_management/${domainRegistrationId}/domain_assignment`,
         method: "PUT",
         body: data,

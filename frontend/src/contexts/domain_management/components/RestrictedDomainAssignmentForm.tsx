@@ -1,20 +1,23 @@
-import { Button, Stack, TextInput } from "@mantine/core"
 import { useForm } from "@mantine/form"
+import { DomainAssignment, DomainAssignmentStatus, DomainAssignmentType } from "../../../api/Api"
+import { v4 as uuidv4 } from "uuid"
+import { Button, Stack, TextInput } from "@mantine/core"
+import { useDomainAssignmentContext } from "../context/DomainAssignmentContext"
 
 interface RestrictedDomainAssginmentFormProps {
-  existingRestriction: RestrictedDomainAssignmentFormValues | undefined
-  onSubmit: (data: RestrictedDomainAssignmentFormValues) => void
-}
-
-export interface RestrictedDomainAssignmentFormValues {
-  subdomain: string
+  existingRestriction: DomainAssignment | undefined
+  onSubmit: (data: DomainAssignment) => void
 }
 
 export function RestrictedDomainAssginmentForm({ existingRestriction, onSubmit }: RestrictedDomainAssginmentFormProps) {
-  const form = useForm<RestrictedDomainAssignmentFormValues>({
+  const { periodRemovalInSubdomainRegex } = useDomainAssignmentContext()
+  const form = useForm<DomainAssignment>({
     mode: "controlled",
     initialValues: {
+      assignment_id: existingRestriction?.assignment_id ?? uuidv4(),
       subdomain: existingRestriction?.subdomain ?? "",
+      assignment_type: DomainAssignmentType.Restricted,
+      status: existingRestriction?.status ?? DomainAssignmentStatus.New,
     },
     validate: {
       subdomain: (value) => {
@@ -22,10 +25,20 @@ export function RestrictedDomainAssginmentForm({ existingRestriction, onSubmit }
         return null
       },
     },
+    transformValues: (values) => ({
+      ...values,
+      subdomain: values.subdomain.trim().replace(periodRemovalInSubdomainRegex, ""),
+    }),
   })
 
+  const isExistingAssignment = existingRestriction && !(existingRestriction.status === DomainAssignmentStatus.New) && form.isDirty()
+
   return (
-    <form onSubmit={form.onSubmit((values) => onSubmit(values))}>
+    <form
+      onSubmit={form.onSubmit((values) =>
+        onSubmit({ ...values, status: isExistingAssignment ? DomainAssignmentStatus.Edited : values.status }),
+      )}
+    >
       <Stack gap="lg">
         <TextInput
           label="Subdomain"

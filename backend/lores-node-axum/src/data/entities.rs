@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use lores_p2panda::p2panda_core::VerifyingKey;
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -231,10 +233,47 @@ pub struct RegisteredDomainProviderDetail {
     pub username: String,
     pub credential: String,
     pub domain: String,
-    pub tld: String
+    pub tld: String,
 }
 
 #[derive(Deserialize, ToSchema, Debug, Clone)]
 pub struct RegisteredDomainProviderRef {
     pub registration_id: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq)]
+pub enum DomainAssignmentStatus {
+    New,
+    Edited,
+    Deleted,
+    Pending,
+    Failed,
+    AwaitingNodeId,
+    Ok,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq)]
+pub enum DomainAssignmentType {
+    Available,
+    Restricted,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone)]
+pub struct DomainAssignment {
+    pub assignment_id: String,
+    pub subdomain: String,
+    pub assigned_region_id: Option<String>,
+    pub assigned_node_id: Option<String>,
+    pub assignment_type: DomainAssignmentType,
+    pub status: DomainAssignmentStatus,
+}
+
+#[derive(Serialize, ToSchema, Debug, Clone)]
+pub struct DomainAssignmentsMap {
+    pub domain_assignments_map: HashMap<String, Vec<DomainAssignment>>,
+}
+
+#[derive(Serialize, ToSchema, Debug, Clone, PartialEq)]
+pub struct DomainAssignmentErrors {
+    pub errors: HashMap<String, String>,
 }
