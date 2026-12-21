@@ -1,9 +1,10 @@
-import { ActionIcon, Box, Image, Popover, Stack, Text, Tooltip } from "@mantine/core"
-import { IconArrowNarrowRight, IconMapPinFilled, IconX } from "@tabler/icons-react"
+import { Box, Image, Stack, Text } from "@mantine/core"
+import { IconArrowNarrowRight } from "@tabler/icons-react"
 import { useState } from "react"
 import type { LatLng, RegionMap, RegionNodeDetails } from "../../../api/Api"
 import { Coordinate2D } from "../utilities/coordinate_2D"
 import { distanceFromMap } from "../utilities/distance"
+import MapNodeIcon from "./MapNodeIcon"
 import NodeCard from "./NodeCard"
 
 const OFF_MAP_PIN_OFFSET_PX = 32
@@ -35,6 +36,8 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
 
   const hasOffMapNodes = offMapNodes.length > 0
 
+  const toggleSelected = (nodeId: string) => setSelectedNodeId((current) => (current === nodeId ? null : nodeId))
+
   return (
     <Box p={hasOffMapNodes ? "4rem" : 0}>
       <Box
@@ -48,58 +51,17 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
       >
         <Image src={map.map_data_url} alt="Region map" w="100%" h="auto" radius={0} />
         {onMapNodes.map(({ node, position }) => (
-          <Popover
+          <MapNodeIcon
             key={node.node_id}
-            opened={selectedNodeId === node.node_id}
-            onDismiss={() => setSelectedNodeId(null)}
-            withinPortal={false}
-            position="top"
-            offset={8}
-            withArrow
-            shadow="md"
-            middlewares={{ flip: true, shift: { padding: 8 } }}
-          >
-            <Popover.Target>
-              <Tooltip label={node.name ?? node.node_id} withArrow color="gray" disabled={selectedNodeId === node.node_id}>
-                <Box
-                  style={{
-                    position: "absolute",
-                    left: `${position.toScreenPercent().x}%`,
-                    top: `${position.toScreenPercent().y}%`,
-                    transform: "translate(-50%, -100%)",
-                    cursor: "pointer",
-                    lineHeight: 0,
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setSelectedNodeId((current) => (current === node.node_id ? null : node.node_id))
-                  }}
-                >
-                  <IconMapPinFilled color="blue" size={36} style={{ display: "block" }} />
-                </Box>
-              </Tooltip>
-            </Popover.Target>
-
-            <Popover.Dropdown onClick={(event) => event.stopPropagation()} p={0} style={{ width: "min(420px, calc(100vw - 1rem))" }}>
-              <NodeCard
-                node={node}
-                isRegionCreator={regionCreatorId === node.node_id}
-                rightSection={
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label="Close node details"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setSelectedNodeId(null)
-                    }}
-                  >
-                    <IconX size={16} />
-                  </ActionIcon>
-                }
-              />
-            </Popover.Dropdown>
-          </Popover>
+            node={node}
+            left={`${position.toScreenPercent().x}%`}
+            top={`${position.toScreenPercent().y}%`}
+            color="blue"
+            isRegionCreator={regionCreatorId === node.node_id}
+            isSelected={selectedNodeId === node.node_id}
+            onToggle={() => toggleSelected(node.node_id)}
+            onClose={() => setSelectedNodeId(null)}
+          />
         ))}
         {offMapNodes.map(({ node, position }) => {
           const clamped = position.clampToUnitRange()
@@ -112,17 +74,18 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           const distanceLabel = distanceKm < 1 ? "<1 km" : `~${Math.round(distanceKm)} km`
           const angleDeg = (-Math.atan2(northKm, eastKm) * 180) / Math.PI
           return (
-            <Box
+            <MapNodeIcon
               key={node.node_id}
-              style={{
-                position: "absolute",
-                left: `calc(${edgePosition.x}% + ${offsetX}px)`,
-                top: `calc(${edgePosition.y}% + ${offsetY}px)`,
-                transform: "translate(-50%, -100%)",
-                lineHeight: 0,
-              }}
+              node={node}
+              left={`calc(${edgePosition.x}% + ${offsetX}px)`}
+              top={`calc(${edgePosition.y}% + ${offsetY}px)`}
+              color="orange"
+              opacity={0.6}
+              isRegionCreator={regionCreatorId === node.node_id}
+              isSelected={selectedNodeId === node.node_id}
+              onToggle={() => toggleSelected(node.node_id)}
+              onClose={() => setSelectedNodeId(null)}
             >
-              <IconMapPinFilled color="orange" size={36} style={{ display: "block", opacity: 0.6 }} />
               <Box
                 style={{
                   position: "absolute",
@@ -139,7 +102,7 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
                   {distanceLabel}
                 </Text>
               </Box>
-            </Box>
+            </MapNodeIcon>
           )
         })}
       </Box>
