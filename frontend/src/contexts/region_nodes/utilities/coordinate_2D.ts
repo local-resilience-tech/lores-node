@@ -27,8 +27,19 @@ export class Coordinate2D {
   }
 
   clampToUnitRange(): Coordinate2D {
-    return new Coordinate2D(Math.min(Math.max(this.x, 0), 1), Math.min(Math.max(this.y, 0), 1))
+    return this.clampBetween(new Coordinate2D(0, 0), new Coordinate2D(1, 1))
   }
+
+  clampBetween(min: Coordinate2D, max: Coordinate2D): Coordinate2D {
+    return new Coordinate2D(Math.max(Math.min(this.x, max.x), min.x), Math.max(Math.min(this.y, max.y), min.y))
+  }
+
+  // Vector from the nearest point in the rectangle to this point. Zero inside.
+  displacementFromBounds(min: Coordinate2D, max: Coordinate2D): Coordinate2D {
+    const nearest = this.clampBetween(min, max)
+    return new Coordinate2D(this.x - nearest.x, this.y - nearest.y)
+  }
+
   toScreenPercent(): Coordinate2D {
     return new Coordinate2D(this.x * 100, this.y * 100)
   }
