@@ -40,6 +40,19 @@ export class Coordinate2D {
     return new Coordinate2D(this.x - nearest.x, this.y - nearest.y)
   }
 
+  displacementFromUnitRange(): Coordinate2D {
+    return this.displacementFromBounds(new Coordinate2D(0, 0), new Coordinate2D(1, 1))
+  }
+
+  // Direction along each axis: -1, 0 or 1.
+  sign(): Coordinate2D {
+    return new Coordinate2D(Math.sign(this.x), Math.sign(this.y))
+  }
+
+  scale(factor: number): Coordinate2D {
+    return new Coordinate2D(this.x * factor, this.y * factor)
+  }
+
   toScreenPercent(): Coordinate2D {
     return new Coordinate2D(this.x * 100, this.y * 100)
   }

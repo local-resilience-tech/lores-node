@@ -64,10 +64,8 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
           />
         ))}
         {offMapNodes.map(({ node, position }) => {
-          const clamped = position.clampToUnitRange()
-          const edgePosition = clamped.toScreenPercent()
-          const offsetX = Math.sign(position.x - clamped.x) * OFF_MAP_PIN_OFFSET_PX
-          const offsetY = Math.sign(position.y - clamped.y) * OFF_MAP_PIN_OFFSET_PX
+          const edgePosition = position.clampToUnitRange().toScreenPercent()
+          const offset = position.displacementFromUnitRange().sign().scale(OFF_MAP_PIN_OFFSET_PX)
           if (!node.latlng) return null
           const { eastKm, northKm } = distanceFromMap(node.latlng, map.min_latlng, map.max_latlng)
           const distanceKm = Math.hypot(eastKm, northKm)
@@ -77,8 +75,8 @@ export default function NodesMap({ map, nodes, regionCreatorId }: NodesMapProps)
             <MapNodeIcon
               key={node.node_id}
               node={node}
-              left={`calc(${edgePosition.x}% + ${offsetX}px)`}
-              top={`calc(${edgePosition.y}% + ${offsetY}px)`}
+              left={`calc(${edgePosition.x}% + ${offset.x}px)`}
+              top={`calc(${edgePosition.y}% + ${offset.y}px)`}
               color="orange"
               opacity={0.6}
               isRegionCreator={regionCreatorId === node.node_id}
