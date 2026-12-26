@@ -19,6 +19,8 @@ export function DomainProviderForm({ onSubmit, registeredDomainProviderDetail }:
       provider: (registeredDomainProviderDetail?.domain_provider as DomainProvider) ?? providers[0],
       username: registeredDomainProviderDetail?.username ?? "",
       credential: registeredDomainProviderDetail?.credential ?? "",
+      domain: registeredDomainProviderDetail?.domain ?? "",
+      tld: registeredDomainProviderDetail?.tld ?? "",
     },
     validate: {
       provider: (value) => {
@@ -31,6 +33,14 @@ export function DomainProviderForm({ onSubmit, registeredDomainProviderDetail }:
       },
       credential: (value) => {
         if (!value) return "Credential is required"
+        return null
+      },
+      domain: (value) => {
+        if (!value) return "Domain is required"
+        return null
+      },
+      tld: (value) => {
+        if (!value) return "TLD is required"
         return null
       },
     },
@@ -48,7 +58,6 @@ export function DomainProviderForm({ onSubmit, registeredDomainProviderDetail }:
           disabled={Boolean(registeredDomainProviderDetail?.domain_provider)}
           {...form.getInputProps("provider")}
         />
-
         <TextInput
           label="Username"
           description="Username for the account"
@@ -62,6 +71,20 @@ export function DomainProviderForm({ onSubmit, registeredDomainProviderDetail }:
           key="credential"
           withAsterisk
           {...form.getInputProps("credential")}
+        />
+        <TextInput
+          label="TLD"
+          description="Enter the top level domain (TLD) for this account. i.e. com, au, org"
+          key="tld"
+          withAsterisk
+          {...form.getInputProps("tld")}
+        />
+        <TextInput
+          label="Domain"
+          description={`The publicly registered domain name. Ensure it matches exactly as set in your ${form.getInputProps("provider").value ?? "domain providers"} account`}
+          key="domain"
+          withAsterisk
+          {...form.getInputProps("domain")}
         />
         <DisplayActionResult result={actionResult} />
         <Button loading={form.submitting} type="submit">

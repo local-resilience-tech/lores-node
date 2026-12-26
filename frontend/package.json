@@ -47,7 +47,8 @@
     "react-redux": "^9.2.0",
     "react-router-dom": "^7.15.1",
     "react-use-websocket-lite": "^1.1.0",
-    "semver": "^7.7.2"
+    "semver": "^7.7.2",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/lodash.orderby": "^4.6.9",
