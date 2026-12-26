@@ -7,7 +7,7 @@ import { meLoaded } from "./me"
 import { redirect } from "react-router-dom"
 import { GetCurrentNodeStewardError } from "../api/Api"
 import { networkLoaded } from "./network"
-import { availableProvidersLoaded, registeredDomainsLoaded } from "./domain_management"
+import { availableProvidersLoaded, domainAssignmentsLoaded, registeredDomainsLoaded } from "./domain_management"
 
 export async function loadInitialData(store: AppStore) {
   const state = store.getState()
@@ -43,6 +43,7 @@ export async function loadInitialData(store: AppStore) {
   if (state.me) {
     if (state.registeredDomains.registeredDomainDetails === null) loadDomainManagementDetails(store)
     if (state.registeredDomains.availableDomainProviders === null) loadAvailableDomainProviders(store)
+    if (state.registeredDomains.domainAssignmentDetails === null) loadDomainAssignmentDetails(store)
   }
 }
 
@@ -80,6 +81,12 @@ async function loadAvailableDomainProviders(store: AppStore) {
   const result = await fetchApiData(() => getApi().nodeStewardApi.getAvailableDomainProviders())
   console.log("EFFECT: fetchAvailableDomainProviders", result)
   if (result) store.dispatch(availableProvidersLoaded(result))
+}
+
+async function loadDomainAssignmentDetails(store: AppStore) {
+  const result = await fetchApiData(() => getApi().nodeStewardApi.getDomainAssignments())
+  console.log("EFFECT: fetchDomainAssignmentDetails", result)
+  if (result) store.dispatch(domainAssignmentsLoaded(result))
 }
 
 const fetchApiData = async <T>(apiCall: () => Promise<{ status: number; data: T }>): Promise<T | null> => {

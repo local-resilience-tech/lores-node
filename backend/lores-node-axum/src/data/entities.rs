@@ -9,6 +9,7 @@ use sqlx::{
     error::BoxDynError,
     sqlite::{SqliteTypeInfo, SqliteValueRef},
 };
+use strum::EnumString;
 use utoipa::ToSchema;
 
 use crate::panda_comms::RegionId;
@@ -241,7 +242,7 @@ pub struct RegisteredDomainProviderRef {
     pub registration_id: String,
 }
 
-#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq, EnumString)]
 pub enum DomainAssignmentStatus {
     New,
     Edited,
@@ -252,7 +253,7 @@ pub enum DomainAssignmentStatus {
     Ok,
 }
 
-#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, ToSchema, Debug, Clone, PartialEq, EnumString)]
 pub enum DomainAssignmentType {
     Available,
     Restricted,

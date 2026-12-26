@@ -6,6 +6,7 @@ import { RegionWithTimestampedNodes } from "../../../store/my_regions"
 import { useState } from "react"
 import { DomainAssignment, DomainAssignmentType, RegisteredDomainProviderDetail } from "../../../api/Api"
 import { useDomainAssignmentContext } from "../context/DomainAssignmentContext"
+import DomainAssignmentStatusDisplay from "./DomainAssignmentStatusDisplay"
 
 interface AvailableDomainsListProps {
   userCreatedRegions: RegionWithTimestampedNodes[]
@@ -64,7 +65,9 @@ export default function AvailableDomainsList({ userCreatedRegions, domainProvide
                       <Table.Td>{fullDomainDisplay}</Table.Td>
                       <Table.Td>{assignedRegionDisplay}</Table.Td>
                       <Table.Td>{assignedNodeId && assignedNodeDisplay}</Table.Td>
-                      <Table.Td>{value.status}</Table.Td>
+                      <Table.Td>
+                        <DomainAssignmentStatusDisplay status={value.status} />
+                      </Table.Td>
                       <Table.Td>
                         <IconEdit
                           style={{ cursor: "pointer" }}

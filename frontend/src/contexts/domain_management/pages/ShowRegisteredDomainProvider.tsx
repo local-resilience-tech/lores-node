@@ -25,8 +25,8 @@ function RegisteredDomainProvider() {
   }, [domainProviderDetail, navigate])
 
   // UP TO ->
-  // Need handling for submit
-  // Get some of the vals above from context
+  // Registered domains aren't loading now until you reclick the Domain Assignments link
+  // There's something weird happening since adding the domain assignment details
   return (
     <Container>
       <Stack gap="xl">

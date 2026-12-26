@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt};
+use std::{collections::HashMap, fmt, str::FromStr};
 
 use axum::{Extension, Json, extract::Path, http::StatusCode, response::IntoResponse};
 use serde::{Deserialize, Serialize};
@@ -103,14 +103,14 @@ impl fmt::Display for DomainAssignmentType {
 }
 
 impl DomainAssignment {
-    fn into_assignment_row(self, provider_registration_id: &str) -> DomainAssignmentRow {
+    fn into_assignment_row(&self, provider_registration_id: &str) -> DomainAssignmentRow {
         DomainAssignmentRow {
-            assignment_id: self.assignment_id,
-            subdomain: self.subdomain,
-            assigned_region_id: self.assigned_region_id,
-            assigned_node_id: self.assigned_node_id,
+            assignment_id: self.assignment_id.to_string(),
+            subdomain: self.subdomain.to_string(),
+            assigned_region_id: self.assigned_region_id.clone(),
+            assigned_node_id: self.assigned_node_id.clone(),
             assignment_type: self.assignment_type.to_string(),
-            status: self.status.to_string(),
+            status: DomainAssignmentStatus::Pending.to_string(),
             provider_registration_id: provider_registration_id.to_string(),
         }
     }
@@ -237,8 +237,8 @@ async fn get_domain_assignments(Extension(db): Extension<DatabaseState>) -> impl
                     subdomain: assignment.subdomain,
                     assigned_region_id: assignment.assigned_region_id,
                     assigned_node_id: assignment.assigned_node_id,
-                    assignment_type: DomainAssignmentType::Available, // sort out
-                    status: DomainAssignmentStatus::Deleted,          // sort out
+                    assignment_type: DomainAssignmentType::from_str(assignment.assignment_type.as_str()).unwrap(),
+                    status: DomainAssignmentStatus::from_str(assignment.status.as_str()).unwrap(),
                 };
 
                 acc.entry(assignment.provider_registration_id)
@@ -420,7 +420,7 @@ async fn upsert_domain_assignments(
             Ok(_) => match assignment.status {
                 DomainAssignmentStatus::New | DomainAssignmentStatus::Edited => {
                     if let Err(e) = assignment_repo
-                        .upsert(&mut *tx, assignment.clone().into_assignment_row(&domain_registration_id))
+                        .upsert(&mut *tx, assignment.into_assignment_row(&domain_registration_id))
                         .await
                     {
                         warn!("Error upserting assignment: {e}");

@@ -34,8 +34,7 @@ impl DomainAssignmentsRepo {
             INSERT INTO domain_assignments (assignment_id, subdomain, assigned_region_id, assigned_node_id, assignment_type, status, provider_registration_id)
             VALUES(?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(assignment_id)
-            DO UPDATE SET subdomain = excluded.subdomain AND assigned_region_id = excluded.assigned_region_id AND assigned_node_id = excluded.assigned_node_id
-            AND status = excluded.status
+            DO UPDATE SET subdomain = excluded.subdomain, assigned_region_id = excluded.assigned_region_id, assigned_node_id = excluded.assigned_node_id, status = excluded.status
             ",
         )
         .bind(&assignment.assignment_id)

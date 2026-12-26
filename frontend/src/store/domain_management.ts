@@ -1,14 +1,15 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit"
-import { DomainProvider, RegisteredDomainProviderDetail } from "../api/Api"
+import { DomainAssignment, DomainAssignmentsMap, DomainProvider, RegisteredDomainProviderDetail } from "../api/Api"
 
 export type DomainManagementState = {
   registeredDomainDetails: RegisteredDomainProviderDetail[] | null
   availableDomainProviders: DomainProvider[] | null
+  domainAssignmentDetails: DomainAssignmentsMap | null
 }
 
 const domainManagementSlice = createSlice({
   name: "domain_management",
-  initialState: { registeredDomainDetails: null, availableDomainProviders: null } as DomainManagementState,
+  initialState: { registeredDomainDetails: null, availableDomainProviders: null, domainAssignmentDetails: null } as DomainManagementState,
   reducers: {
     availableProvidersLoaded: (state, action: PayloadAction<DomainProvider[]>) => {
       state.availableDomainProviders = action.payload
@@ -17,6 +18,11 @@ const domainManagementSlice = createSlice({
     },
     registeredDomainsLoaded: (state, action: PayloadAction<RegisteredDomainProviderDetail[]>) => {
       state.registeredDomainDetails = action.payload
+
+      return state
+    },
+    domainAssignmentsLoaded: (state, action: PayloadAction<DomainAssignmentsMap>) => {
+      state.domainAssignmentDetails = action.payload
 
       return state
     },
@@ -73,11 +79,17 @@ export const findDomainProviderDetail = (
 ): RegisteredDomainProviderDetail | undefined =>
   state?.registeredDomainDetails?.find((domain) => domain.registration_id === domainRegistrationId)
 
+export const findDomainAssignmentDetails = (
+  state: DomainManagementState,
+  domainRegistrationId: string | undefined,
+): DomainAssignment[] | undefined => state?.domainAssignmentDetails?.domain_assignments_map[`${domainRegistrationId}`]
+
 export const {
   availableProvidersLoaded,
   registeredDomainsLoaded,
   registeredDomainDeleted,
   registeredDomainAdded,
   registeredDomainUpdated,
+  domainAssignmentsLoaded,
 } = domainManagementSlice.actions
 export default domainManagementSlice.reducer

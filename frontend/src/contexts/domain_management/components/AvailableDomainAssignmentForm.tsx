@@ -59,14 +59,14 @@ export function AvailableDomainAssignmentForm({ onSubmit, existingAssignment }: 
     }),
   })
 
-  const isExistingAssignment = existingAssignment && !(existingAssignment.status === DomainAssignmentStatus.New) && form.isDirty()
+  const isExistingPersistedAssignment = existingAssignment && existingAssignment.status !== DomainAssignmentStatus.New && form.isDirty()
 
   return (
     <form
       onSubmit={form.onSubmit((values) =>
         onSubmit({
           ...values,
-          status: isExistingAssignment ? DomainAssignmentStatus.Edited : values.status,
+          status: isExistingPersistedAssignment ? DomainAssignmentStatus.Edited : values.status,
         }),
       )}
     >

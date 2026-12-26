@@ -27,8 +27,7 @@ impl RegisteredDomainProvidersRepo {
             INSERT INTO domain_providers (registration_id, domain_provider, credential, username, registered_by, domain, tld)
             VALUES(?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(registration_id)
-            DO UPDATE SET credential = excluded.credential AND username = excluded.username AND registered_by = excluded.registered_by
-            AND domain = excluded.domain AND tld = excluded.tld
+            DO UPDATE SET credential = excluded.credential, username = excluded.username, registered_by = excluded.registered_by, domain = excluded.domain, tld = excluded.tld
             ",
         )
         .bind(&credentials.registration_id)

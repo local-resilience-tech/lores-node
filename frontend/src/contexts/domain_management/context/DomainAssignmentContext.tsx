@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from "react"
 import { useAppSelector } from "../../../store"
-import { findDomainProviderDetail } from "../../../store/domain_management"
+import { findDomainAssignmentDetails, findDomainProviderDetail } from "../../../store/domain_management"
 import { useParams } from "react-router-dom"
 import { DomainAssignment, DomainAssignmentStatus, RegisteredDomainProviderDetail } from "../../../api/Api"
 import { RegionWithTimestampedNodes } from "../../../store/my_regions"
@@ -21,8 +21,6 @@ type DomainAssignmentContextType = {
   periodRemovalInSubdomainRegex: RegExp
 }
 
-// TO DO - test when registration doesn't exist
-
 const DomainAssignmentContext = createContext<DomainAssignmentContextType | null>(null)
 
 export const DomainAssignmentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -32,8 +30,9 @@ export const DomainAssignmentProvider: React.FC<{ children: React.ReactNode }> =
   const domainProviderDetail = useAppSelector((state) => findDomainProviderDetail(state.registeredDomains, domainRegistrationId))
   const userCreatedRegions = useAppSelector((state) => state.my_regions.all?.filter((r) => r.region.creator_node_id === myNodeId)) ?? []
   const userCreatedRegionOptions = userCreatedRegions.map((region) => ({ value: region.region.id, label: region.region.name ?? "" }))
+  const _domainAssignments = useAppSelector((state) => findDomainAssignmentDetails(state.registeredDomains, domainRegistrationId)) ?? []
 
-  const [domainAssignments, setDomainAssignments] = useState<DomainAssignment[]>([])
+  const [domainAssignments, setDomainAssignments] = useState<DomainAssignment[]>(_domainAssignments)
   const onSubmitDomainAssignment = (data: DomainAssignment) => {
     // Check if the domain already exists. If it's a new assignment, we return. If not, we keep the existing subdomain.
     const isDomainAlreadyPresent = domainAssignments.some((dA) => dA.subdomain === data.subdomain)
@@ -78,27 +77,18 @@ export const DomainAssignmentProvider: React.FC<{ children: React.ReactNode }> =
   // Maybe that should be handled at the credentials page though?
   // Need to sort out the state management for querying too
   // Need to handle the deletion too
-  // Set status of the entries (i.e. edited, deleted, etc)
-  //  STATUS -> New, Edited, Removed, Pending, Failed, Awaiting Node IP, OK
-  //  NEW -> Not persisted in API yet
-  //  EDITED -> Updated from API changes
-  //  REMOVED -> Removed from API
-  //  PENDING -> Awaiting confirmation from Domain provider
-  //  FAILED -> Domain provider API updates failed
-  //  AWAITING NODE IP -> Persisted but unable to update as Node doesn't have public IP
-  //  OK -> Persisted and updated in domain provider
-
-  // NEW, EDITED, REMOVED -> Should be sent
-  // PENDING, FAILED, AWAITING NODE ID, OK -> Should not be sent
+  // TO DO - test when registration doesn't exist
 
   // BACKEND SHOULD ONLY CALL API WHEN NOT A WILDCARD AND THERE'S A NODE ID
-  // Update the info text in the status box with this
 
   const onSubmitDomainAssignmentUpdates = () => {
     const assignmentsToSubmit = domainAssignments.filter(
-      (dA) => dA.status === (DomainAssignmentStatus.New || DomainAssignmentStatus.Edited || DomainAssignmentStatus.Deleted),
+      (dA) =>
+        dA.status === DomainAssignmentStatus.New ||
+        dA.status === DomainAssignmentStatus.Edited ||
+        dA.status === DomainAssignmentStatus.Deleted,
     )
-    console.log({ assignmentsToSubmit })
+
     if (assignmentsToSubmit.length === 0) return
 
     getApi()
